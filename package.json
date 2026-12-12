@@ -1,0 +1,20 @@
+{
+  "name": "sandy-claus",
+  "description": "Santa is on the beach but the wishlists keep coming. Judge each kid naughty or nice against their Elf Report, then stamp the right toy.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "excalibur": "^1.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
