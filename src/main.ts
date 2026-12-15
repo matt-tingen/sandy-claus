@@ -4,7 +4,7 @@ import { drawBeach, rr, circle, type Rect } from './beach';
 import { ADDON_ICONS, configFor, DAYS, GRUMBLES, memoFor, MRS_CLAUS, PAINT, rulesFor, SHIFT_SECONDS, TOYS, toyByName } from './content';
 import {
   clipboardPaper, drawClipboard, drawDeskCalendar, drawDymo, drawInkRing, drawPaperclip, drawPinnedCard, drawSandTimer,
-  drawPortaDesk, drawSheet, drawStamp, drawStickyNote, drawTape, drawThermometer, drawTray, thermometerFont,
+  drawPortaDesk, drawSheet, drawStamp, drawStickyNote, drawTape, drawThermometer, drawTray, drawWoodSign, thermometerFont,
 } from './desk';
 import { GROWNUP_FONT, letterImage, newFrame, pileTurn, type Fit, type LetterImage } from './letter';
 import typewriterUrl from './fonts/SpecialElite-Regular.ttf';
@@ -85,7 +85,7 @@ interface Layout {
   timer: { x: number; y: number; r: number };
   spiritBar: Rect;
   stressBar: Rect;
-  /** ⏸ Pause during a shift; ◀ Summary while reviewing mistakes. */
+  /** Pause during a shift; Summary while reviewing mistakes. */
   cornerBtn: Rect;
   /** Which letter of the day's pile is on the desk. */
   strip: Rect;
@@ -162,21 +162,31 @@ function computeLayout(w: number, h: number): Layout {
 
 // ---------- engine ----------
 
+// Everything is drawn with the 2D canvas API. Drawing it straight onto a 2D screen canvas avoids copying a
+// full-screen image into WebGL every frame, which made phones stutter.
+ex.Flags.useCanvasGraphicsContext();
 const game = new ex.Engine({
   displayMode: ex.DisplayMode.FillScreen,
   backgroundColor: ex.Color.fromHex('#fbf6ec'),
+  pixelRatio: QUALITY,
   suppressPlayButton: true,
 });
 
 let L = computeLayout(game.screen.resolution.width, game.screen.resolution.height);
 
-const canvas = new ex.Canvas({
-  width: 1,
-  height: 1,
-  quality: QUALITY,
-  cache: false,
-  draw: (ctx) => draw(ctx),
-});
+class Scene2D extends ex.Graphic {
+  protected _drawImage(g: ex.ExcaliburGraphicsContext, x: number, y: number) {
+    const ctx = (g as ex.ExcaliburGraphicsContext2DCanvas).__ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    draw(ctx);
+    ctx.restore();
+  }
+  clone() {
+    return new Scene2D();
+  }
+}
+const canvas = new Scene2D();
 const stage = new ex.Actor();
 stage.graphics.use(canvas);
 stage.on('preupdate', (e) => {
@@ -196,7 +206,7 @@ stage.on('preupdate', (e) => {
     const msg = o.kind === 'gift' ? `${kid} is delighted!` : o.kind === 'coal' ? `Coal for ${kid}.` : o.reason;
     toasts.push({ text: msg, color: o.kind === 'wrong' ? '#c0392b' : '#1f8a3b', t0: clock });
     (o.kind === 'gift' ? sfx.gift : o.kind === 'coal' ? sfx.coal : sfx.wrong)();
-    const icon = ev.wish.picks[0] === 'coal' ? '🪨' : '🎁';
+    const icon = pickedChoices(ev.wish)[0].icon ?? '';
     leaving = { wish: ev.wish, t0: clock };
     fliers.push({ x: L.stepRow.x + L.stepRow.w / 2, y: L.stepRow.y + L.stepRow.h / 2, icon, t0: clock });
   }
@@ -477,15 +487,19 @@ function para(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, ma
   return y + lines.length * lineH;
 }
 
-function button(ctx: CanvasRenderingContext2D, r: Rect, fill: string, stroke?: string) {
-  ctx.fillStyle = fill;
-  rr(ctx, r, 10);
-  ctx.fill();
-  if (stroke) {
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
+/** A small heart drawn in pen, centered on `x`, `y`. */
+function heart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, ink: string) {
+  ctx.save();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1.2, s * 0.22);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y + s);
+  ctx.bezierCurveTo(x - s * 1.6, y - s * 0.1, x - s * 0.8, y - s * 1.3, x, y - s * 0.4);
+  ctx.bezierCurveTo(x + s * 0.8, y - s * 1.3, x + s * 1.6, y - s * 0.1, x + s * 0.05, y + s * 1.05);
+  ctx.stroke();
+  ctx.restore();
 }
 
 // ---------- scene ----------
@@ -511,10 +525,13 @@ function drawScreen(ctx: CanvasRenderingContext2D) {
   drawDeskProps(ctx);
   if (mode === 'play') {
     drawStrip(ctx);
-    drawPanel(ctx);
-    drawToasts(ctx);
-    drawGrumble(ctx);
+    // Pausing puts the letter and the report away, so they cannot be studied for free.
     if (paused) drawPause(ctx);
+    else {
+      drawPanel(ctx);
+      drawToasts(ctx);
+      drawGrumble(ctx);
+    }
     if (rulesOpen) drawRules(ctx);
   } else if (mode === 'memo') drawMemo(ctx);
   else if (mode === 'review') drawReview(ctx);
@@ -558,16 +575,34 @@ function drawStrip(ctx: CanvasRenderingContext2D) {
   const total = day.cfg.letters;
   const n = Math.min(total, total - day.queue.length + 1);
   drawDymo(ctx, r.x, r.y + 2, `Letter ${n} of ${total}`, 20);
-  deskButton(ctx, L.cornerBtn, '⏸ Pause', INK, () => ((paused = true), (rulesOpen = false)));
+  deskButton(ctx, L.cornerBtn, 'Pause', INK, () => ((paused = true), (rulesOpen = false)), pauseBars);
 }
 
 /** An index card pinned to the desk; the label is written on it in `ink`. Runs `fn` on tap or click. */
-function deskButton(ctx: CanvasRenderingContext2D, r: Rect, label: string, ink: string, fn: () => void) {
+function deskButton(ctx: CanvasRenderingContext2D, r: Rect, label: string, ink: string, fn: () => void, icon?: Icon) {
   drawPinnedCard(ctx, r, deskPx());
-  const size = fitSize(ctx, label, r.w - 14, L.portrait ? 15 : 16, 'bold');
-  text(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 4, `bold ${size}px ${UI_FONT}`, ink, 'center');
+  const iconW = icon ? 18 : 0;
+  const size = fitSize(ctx, label, r.w - 14 - iconW, L.portrait ? 15 : 16, 'bold');
+  const font = `bold ${size}px ${UI_FONT}`;
+  ctx.font = font;
+  const x = r.x + r.w / 2 + iconW / 2;
+  const y = r.y + r.h / 2 + 4;
+  text(ctx, label, x, y, font, ink, 'center');
+  icon?.(ctx, x - ctx.measureText(label).width / 2 - iconW / 2 - 2, y, size, ink);
   hits.push({ ...r, fn: () => (sfx.ui(), fn()) });
 }
+
+/** A small drawn symbol before a button label, centered on `x`, `y`, about `s` tall. */
+type Icon = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, ink: string) => void;
+
+const pauseBars: Icon = (ctx, x, y, s, ink) => {
+  ctx.fillStyle = ink;
+  const h = s * 0.8, bw = s * 0.22;
+  ctx.beginPath();
+  ctx.roundRect(x - bw * 1.6, y - h / 2, bw, h, 1);
+  ctx.roundRect(x + bw * 0.6, y - h / 2, bw, h, 1);
+  ctx.fill();
+};
 
 // ---------- letter pile ----------
 
@@ -831,6 +866,18 @@ function drawStep(ctx: CanvasRenderingContext2D, w: Wish) {
     const iy = label.y + label.h * 0.36;
     if (c.color) circle(ctx, b.x + b.w / 2, iy, small ? 8 : 10, PAINT[c.color]);
     if (c.icon) text(ctx, c.icon, b.x + b.w / 2, iy + 1, `${small ? 16 : 20}px ${UI_FONT}`, '#000', 'center');
+    else if (c.value === 'none') {
+      const k = small ? 5 : 7;
+      ctx.strokeStyle = '#8a2a22';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w / 2 - k, iy - k);
+      ctx.lineTo(b.x + b.w / 2 + k, iy + k);
+      ctx.moveTo(b.x + b.w / 2 + k, iy - k);
+      ctx.lineTo(b.x + b.w / 2 - k, iy + k);
+      ctx.stroke();
+    }
     const size = fitSize(ctx, c.label, label.w - 10, small ? 13 : 15, '600');
     keyedLabel(ctx, c.label, c.key, b.x + b.w / 2, label.y + label.h - (small ? 9 : 12), size, INK);
   }
@@ -868,6 +915,7 @@ function drawToasts(ctx: CanvasRenderingContext2D) {
 
 const GRUMBLE_LIFE = 5;
 
+/** Santa's complaint, on a slip of paper that rises over the bottom of the letter. */
 function drawGrumble(ctx: CanvasRenderingContext2D) {
   if (!grumbleLine) return;
   const age = clock - grumbleLine.t0;
@@ -875,58 +923,50 @@ function drawGrumble(ctx: CanvasRenderingContext2D) {
   const d = L.letterDoc;
   const maxW = Math.min(560, L.col.w - 40);
   const font = `600 ${L.portrait ? 15 : 17}px ${UI_FONT}`;
-  const lines = wrap(ctx, `🎅 “${grumbleLine.text}”`, maxW - 32, font);
+  const lines = wrap(ctx, `Santa: “${grumbleLine.text}”`, maxW - 32, font);
   const lineH = L.portrait ? 20 : 22;
   ctx.font = font;
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 32;
   const h = lines.length * lineH + 20;
   const x = L.col.x + (L.col.w - w) / 2;
   const y = d.y + d.h - h - 16 + Math.max(0, 0.3 - age) * 40;
-  ctx.globalAlpha = Math.min(1, age * 5, (GRUMBLE_LIFE - age) * 2);
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.25)';
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = '#fff4d6';
-  rr(ctx, { x, y, w, h }, 14);
-  ctx.fill();
+  ctx.globalAlpha = Math.min(1, age * 5, (GRUMBLE_LIFE - age) * 2);
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(0.02);
+  drawSheet(ctx, { x: -w / 2, y: -h / 2, w, h }, deskPx(), '#fdf0c8');
+  lines.forEach((l, i) => text(ctx, l, 0, -h / 2 + 10 + lineH / 2 + i * lineH, font, '#7a4a00', 'center'));
   ctx.restore();
-  ctx.strokeStyle = '#e8a33d';
-  ctx.lineWidth = 2;
-  rr(ctx, { x, y, w, h }, 14);
-  ctx.stroke();
-  lines.forEach((l, i) => text(ctx, l, x + w / 2, y + 10 + lineH / 2 + i * lineH, font, '#7a4a00', 'center'));
-  ctx.globalAlpha = 1;
 }
 
-/** Covers the letter and report completely while the clock is stopped. */
+/** A sheet on the bare desk while the clock is stopped, with pinned cards for the choices. */
 function drawPause(ctx: CanvasRenderingContext2D) {
   const s = L.screen;
-  ctx.fillStyle = '#e9e1d0';
-  ctx.fillRect(s.x, s.y + L.headerH, s.w, s.h - L.headerH);
   const pad = L.portrait ? 20 : 60;
+  const bh = 48;
   if (confirmRestart) {
     const card = sheet(ctx, 250);
     const cx = card.x + card.w / 2;
     hits.push({ ...s, fn: () => (confirmRestart = false) });
-    text(ctx, 'Restart the game?', cx, card.y + 48, `bold ${L.portrait ? 22 : 28}px ${UI_FONT}`, INK, 'center');
+    text(ctx, 'RESTART THE GAME?', cx, card.y + 48, `bold ${L.portrait ? 20 : 24}px ${TYPED}`, INK, 'center');
     para(ctx, `All progress is lost. You start again on ${DAYS[START_DAY].date}.`, cx, card.y + 92, card.w - 40, `17px ${UI_FONT}`, '#7a6a55', 22);
     const bw = (card.w - 2 * pad - 12) / 2;
     const by = card.y + card.h - 72;
-    actionButton(ctx, { x: card.x + pad, y: by, w: bw, h: 48 }, 'Cancel', '#8a7b66', () => (confirmRestart = false));
-    actionButton(ctx, { x: card.x + card.w - pad - bw, y: by, w: bw, h: 48 }, 'Restart', '#c0392b', restart);
+    deskButton(ctx, { x: card.x + pad, y: by, w: bw, h: bh }, 'Cancel', INK, () => (confirmRestart = false));
+    deskButton(ctx, { x: card.x + card.w - pad - bw, y: by, w: bw, h: bh }, 'Restart', '#c0392b', restart);
     return;
   }
   const card = sheet(ctx, 330);
   const cx = card.x + card.w / 2;
   hits.push({ ...s, fn: () => (paused = false) });
-  text(ctx, '⏸ Paused', cx, card.y + 52, `bold ${L.portrait ? 26 : 32}px ${UI_FONT}`, INK, 'center');
-  text(ctx, 'The clock is stopped.', cx, card.y + 96, `17px ${UI_FONT}`, '#7a6a55', 'center');
-  audioToggles(ctx, { x: card.x + pad, y: card.y + 130, w: card.w - 2 * pad, h: 40 }, '#8a7b66');
-  actionButton(ctx, { x: card.x + pad, y: card.y + 186, w: card.w - 2 * pad, h: 48 }, '📖 Rules', '#b8322d', () => (rulesOpen = true));
+  text(ctx, 'PAUSED', cx, card.y + 50, `bold ${L.portrait ? 26 : 30}px ${TYPED}`, INK, 'center');
+  text(ctx, 'The clock is stopped.', cx, card.y + 90, `17px ${UI_FONT}`, '#7a6a55', 'center');
+  audioToggles(ctx, { x: card.x + pad, y: card.y + 120, w: card.w - 2 * pad, h: 44 }, false);
+  deskButton(ctx, { x: card.x + pad, y: card.y + 178, w: card.w - 2 * pad, h: bh }, 'Rules', INK, () => (rulesOpen = true));
   const bw = (card.w - 2 * pad - 12) / 2;
   const by = card.y + card.h - 72;
-  actionButton(ctx, { x: card.x + pad, y: by, w: bw, h: 48 }, 'Restart game', '#8a7b66', () => (confirmRestart = true));
-  actionButton(ctx, { x: card.x + card.w - pad - bw, y: by, w: bw, h: 48 }, 'Resume', '#2b8a3e', () => (paused = false));
+  deskButton(ctx, { x: card.x + pad, y: by, w: bw, h: bh }, 'Restart game', INK, () => (confirmRestart = true));
+  deskButton(ctx, { x: card.x + card.w - pad - bw, y: by, w: bw, h: bh }, 'Resume', '#2b8a3e', () => (paused = false));
 }
 
 function drawFliers(ctx: CanvasRenderingContext2D) {
@@ -951,14 +991,10 @@ function drawFliers(ctx: CanvasRenderingContext2D) {
 
 function sheet(ctx: CanvasRenderingContext2D, h: number): Rect {
   const s = L.screen;
-  ctx.fillStyle = 'rgba(40,30,25,0.55)';
-  ctx.fillRect(s.x, s.y + L.headerH, s.w, s.h - L.headerH);
   const w = L.portrait ? s.w - 28 : Math.min(760, s.w - 180);
   const top = s.y + L.headerH + (s.h - L.headerH - h) / 2;
   const card = { x: s.x + (s.w - w) / 2, y: top, w, h };
-  ctx.fillStyle = '#fffdf6';
-  rr(ctx, card, 16);
-  ctx.fill();
+  drawSheet(ctx, card, deskPx());
   return card;
 }
 
@@ -992,32 +1028,43 @@ function drawTitle(ctx: CanvasRenderingContext2D) {
   }
 
   const tw = Math.min(320, dw - 170);
-  audioToggles(ctx, { x: dw - tw - 10, y: 10, w: tw, h: 34 }, 'rgba(20,40,60,0.55)');
+  audioToggles(ctx, { x: dw - tw - 10, y: 10, w: tw, h: 38 }, true);
   const by = y + 22;
   const bw = Math.min(260, (dw - 52) / 2);
   if (plusUnlocked) {
-    actionButton(ctx, { x: cx - bw / 2, y: by + (saved ? 36 : 46), w: bw, h: 48 }, '⭐ New Game+', '#b8322d', () => startGame(true));
+    actionButton(ctx, { x: cx - bw / 2, y: by + (saved ? 36 : 46), w: bw, h: 48 }, 'New Game+', () => startGame(true));
   }
   if (saved) {
-    actionButton(ctx, { x: cx - bw - 6, y: by - 24, w: bw, h: 48 }, 'New game', '#8a7b66', () => startGame());
-    actionButton(ctx, { x: cx + 6, y: by - 24, w: bw, h: 48 }, `Continue · ${saved.day.cfg.date}`, '#2b8a3e', continueGame);
+    actionButton(ctx, { x: cx - bw - 6, y: by - 24, w: bw, h: 48 }, 'New game', () => startGame());
+    actionButton(ctx, { x: cx + 6, y: by - 24, w: bw, h: 48 }, `Continue · ${saved.day.cfg.date}`, continueGame);
     return;
   }
   const label = `${goVerb()} to start`;
   ctx.font = `bold 22px ${UI_FONT}`;
-  const pw = ctx.measureText(label).width + 48;
+  const pw = ctx.measureText(label).width + 56;
   const pulse = 1 + Math.sin(clock * 4) * 0.03;
   ctx.save();
   ctx.translate(cx, by);
   ctx.scale(pulse, pulse);
-  ctx.shadowColor = 'rgba(0,0,0,0.3)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 3;
-  ctx.fillStyle = '#2b8a3e';
-  rr(ctx, { x: -pw / 2, y: -22, w: pw, h: 44 }, 22);
-  ctx.fill();
+  drawWoodSign(ctx, { x: -pw / 2, y: -24, w: pw, h: 48 }, deskPx());
+  paintedText(ctx, label, 0, 1, 22);
   ctx.restore();
-  text(ctx, label, cx, by + 1, `bold 22px ${UI_FONT}`, '#fff', 'center');
+}
+
+/** White sign paint with a dark edge, readable on wood. */
+function paintedText(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, faded = false) {
+  ctx.save();
+  ctx.globalAlpha *= faded ? 0.55 : 1;
+  ctx.font = `bold ${size}px ${UI_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(60,30,10,0.8)';
+  ctx.strokeText(s, x, y);
+  ctx.fillStyle = '#fff8e8';
+  ctx.fillText(s, x, y);
+  ctx.restore();
 }
 
 /** The desk below the row of things at the top, inside the rim. */
@@ -1092,7 +1139,7 @@ function drawMemo(ctx: CanvasRenderingContext2D) {
   const pad = L.portrait ? 18 : 34;
   const maxW = page.w - 2 * pad;
   const memo = memoFor(day.cfg, day.index ? configFor(day.index - 1, day.cfg.plus) : undefined);
-  const pauseHow = input === 'touch' ? 'Tap ⏸ Pause' : 'Press Space or Esc';
+  const pauseHow = input === 'touch' ? 'Tap Pause' : 'Press Space or Esc';
   const howTo = day.cfg.howTo?.map((l) => l.replace('{pick}', PICK_HOW[input]).replace('{pause}', pauseHow));
   const cx = page.x + page.w / 2;
   const layout = (size: number, draw: boolean) => {
@@ -1153,7 +1200,7 @@ function drawMemo(ctx: CanvasRenderingContext2D) {
   drawSheet(ctx, page, deskPx());
   layout(size, true);
   drawPaperclip(ctx, page.x + 10, page.y + 4, 46);
-  deskButton(ctx, btn, 'Start the shift ▶', '#2b8a3e', () => setMode('play'));
+  deskButton(ctx, btn, 'Start the shift →', '#2b8a3e', () => setMode('play'));
 }
 
 /** The Head Elf's rules: a spiral notebook page laid over the desk, with the toy catalog. */
@@ -1210,24 +1257,25 @@ function drawRules(ctx: CanvasRenderingContext2D) {
   layout(size, true);
 }
 
-/** A filled button that runs `fn` on tap or click. */
-function actionButton(ctx: CanvasRenderingContext2D, r: Rect, label: string, fill: string, fn: () => void) {
-  button(ctx, r, fill);
-  const size = fitSize(ctx, label, r.w - 16, L.portrait ? 16 : 17, 'bold');
-  text(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 1, `bold ${size}px ${UI_FONT}`, '#fff', 'center');
+/** A wooden sign with a painted label that runs `fn` on tap or click. */
+function actionButton(ctx: CanvasRenderingContext2D, r: Rect, label: string, fn: () => void, faded = false) {
+  drawWoodSign(ctx, r, deskPx());
+  const size = fitSize(ctx, label, r.w - 30, L.portrait ? 16 : 17, 'bold');
+  paintedText(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 1, size, faded);
   hits.push({ ...r, fn: () => (sfx.ui(), fn()) });
 }
 
-/** Sound and music switches; each half of `r` is one switch. */
-function audioToggles(ctx: CanvasRenderingContext2D, r: Rect, off: string) {
+/** Sound and music switches; each half of `r` is one switch. Wooden signs on the beach, else pinned cards. */
+function audioToggles(ctx: CanvasRenderingContext2D, r: Rect, beach: boolean) {
   const w = (r.w - 10) / 2;
   const items: [string, boolean, () => void][] = [
-    [`${settings.sfx ? '🔊' : '🔇'} Sound ${settings.sfx ? 'on' : 'off'}`, settings.sfx, toggleSfx],
-    [`🎵 Music ${settings.music ? 'on' : 'off'}`, settings.music, toggleMusic],
+    [`Sound ${settings.sfx ? 'on' : 'off'}`, settings.sfx, toggleSfx],
+    [`Music ${settings.music ? 'on' : 'off'}`, settings.music, toggleMusic],
   ];
   items.forEach(([label, on, fn], i) => {
     const b = { x: r.x + i * (w + 10), y: r.y, w, h: r.h };
-    actionButton(ctx, b, label, on ? '#1c7ed6' : off, fn);
+    if (beach) actionButton(ctx, b, label, fn, !on);
+    else deskButton(ctx, b, label, on ? INK : '#9a8c78', fn);
   });
 }
 
@@ -1290,7 +1338,7 @@ function drawDayEnd(ctx: CanvasRenderingContext2D) {
 
   const by = card.y + card.h + 18;
   const bw = Math.min(240, (w - 16) / 2);
-  const next = gameOver() ? 'Continue ▶' : `Start ${DAYS[day.index + 1].date} ▶`;
+  const next = gameOver() ? 'Continue →' : `Start ${DAYS[day.index + 1].date} →`;
   if (day.mistakes.length) {
     deskButton(ctx, { x: cx - 8 - bw, y: by, w: bw, h: 50 }, `Review mistakes (${day.mistakes.length})`, INK, openReview);
   }
@@ -1303,7 +1351,7 @@ function drawReview(ctx: CanvasRenderingContext2D) {
   const w = m.wish;
   const r = L.strip;
   drawDymo(ctx, r.x, r.y + 2, `Mistake ${reviewAt + 1} of ${day.mistakes.length}`, 20, '#8e1820');
-  deskButton(ctx, L.cornerBtn, '◀ Summary', INK, () => setMode('dayEnd'));
+  deskButton(ctx, L.cornerBtn, '← Summary', INK, () => setMode('dayEnd'));
   drawPile(ctx, [w]);
   drawReportDoc(ctx, w);
 
@@ -1334,8 +1382,8 @@ function drawReview(ctx: CanvasRenderingContext2D) {
   text(ctx, 'CORRECTION SLIP', slip.x + pad, slip.y + 22, `bold ${L.portrait ? 14 : 16}px ${TYPED}`, '#b3262a');
   const bw = L.portrait ? 76 : 110;
   const bx = slip.x + slip.w - pad - bw;
-  if (reviewAt < day.mistakes.length - 1) deskButton(ctx, { x: bx, y: slip.y + 6, w: bw, h: 34 }, 'Next ▶', INK, () => stepReview(1));
-  if (reviewAt > 0) deskButton(ctx, { x: bx - 8 - bw, y: slip.y + 6, w: bw, h: 34 }, '◀ Prev', INK, () => stepReview(-1));
+  if (reviewAt < day.mistakes.length - 1) deskButton(ctx, { x: bx, y: slip.y + 6, w: bw, h: 34 }, 'Next →', INK, () => stepReview(1));
+  if (reviewAt > 0) deskButton(ctx, { x: bx - 8 - bw, y: slip.y + 6, w: bw, h: 34 }, '← Prev', INK, () => stepReview(-1));
   layout(size, true);
 }
 
@@ -1380,17 +1428,19 @@ function santaTitle(s: RunStats, won: boolean): string {
 /**
  * Mrs. Claus's letter comes in an envelope, address up. After a tap it turns over, the flap opens, and the letter
  * (folded in thirds, a little askew) slides out while the envelope drops away. The letter squares up, then the top
- * and the bottom panel snap open. Times are seconds after the tap, as [start, end].
+ * and the bottom panel snap open, and the letter slides up to make room for the button. Times are seconds after
+ * the tap, as [start, end].
  */
 const ENV = {
   arrive: 1.4,
   flip: [0, 1.2],
   flap: [1.4, 2.3],
-  out: [2.5, 4.4],
-  drop: [3.9, 5.2],
-  square: [4.6, 5.6],
-  top: [5.9, 7.1],
-  bottom: [7.4, 8.6],
+  out: [2.4, 3.4],
+  drop: [3.1, 4.3],
+  square: [3.6, 4.5],
+  top: [4.6, 5.8],
+  bottom: [5.9, 7.1],
+  rise: [7.1, 7.6],
 } as const;
 const unfoldSheet = document.createElement('canvas');
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -1398,7 +1448,7 @@ const easeOut = (x: number) => 1 - (1 - clamp01(x)) ** 3;
 const easeInOut = (x: number) => (x = clamp01(x)) * x * (3 - 2 * x);
 const phase = (u: number, [a, b]: readonly [number, number]) => (u - a) / (b - a);
 
-/** A handwritten letter from Mrs. Claus on the beach, on her letterhead. The button is below the signature. */
+/** A handwritten letter from Mrs. Claus on the beach, on her letterhead. The button is a sign below the letter. */
 function drawMrsClaus(ctx: CanvasRenderingContext2D) {
   const { dw, dh, portrait } = L;
   drawBeach(ctx, dw, dh, clock, portrait);
@@ -1409,7 +1459,8 @@ function drawMrsClaus(ctx: CanvasRenderingContext2D) {
   const w = Math.min(560, dw - 24);
   const pad = portrait ? 22 : 34;
   const head = portrait ? 74 : 88;
-  const foot = 80;
+  const foot = 24;
+  const sign = 60;
   let size = portrait ? 20 : 23;
   let font: string;
   let paras: string[][];
@@ -1420,9 +1471,9 @@ function drawMrsClaus(ctx: CanvasRenderingContext2D) {
     paras = body.map((p) => wrap(ctx, p, w - 2 * pad, font));
     // Greeting, paragraphs with a gap after each, and the two-line signature.
     h = head + pad * 0.6 + size * 1.5 * (1.4 + paras.flat().length + paras.length * 0.4 + 2.4) + foot;
-  } while (h > dh - 24 && size > 12);
+  } while (h + sign > dh - 24 && size > 12);
   const lh = size * 1.5;
-  const card = { x: (dw - w) / 2, y: (dh - h) / 2, w, h };
+  const card = { x: (dw - w) / 2, y: (dh - h - sign) / 2, w, h };
   const paint = (g: CanvasRenderingContext2D) => {
     g.fillStyle = '#fffaf0';
     rr(g, card, 2);
@@ -1437,7 +1488,9 @@ function drawMrsClaus(ctx: CanvasRenderingContext2D) {
     let signed = false;
     const sign = () => {
       text(g, 'Love,', right, y, font, ink, 'right');
-      text(g, 'Mrs. Claus ♥', right, y + lh, font, ink, 'right');
+      const hs = lh * 0.32;
+      text(g, 'Mrs. Claus', right - hs * 2.6, y + lh, font, ink, 'right');
+      heart(g, right - hs, y + lh, hs, ink);
       y += lh * 2.4;
       signed = true;
     };
@@ -1453,7 +1506,7 @@ function drawMrsClaus(ctx: CanvasRenderingContext2D) {
     drawTrifold(g, card);
   };
 
-  if (openedAt === null || clock - openedAt < ENV.bottom[1]) {
+  if (openedAt === null || clock - openedAt < ENV.rise[1]) {
     drawEnvelopeScene(ctx, card, paint);
     return;
   }
@@ -1468,7 +1521,7 @@ function drawMrsClaus(ctx: CanvasRenderingContext2D) {
   paint(ctx);
   const bw = Math.min(260, w - 2 * pad);
   const go = intro ? () => setMode('memo') : () => setMode('results');
-  actionButton(ctx, { x: card.x + (w - bw) / 2, y: card.y + h - 64, w: bw, h: 48 }, intro ? 'Open the Porta-Desk' : 'See results', '#2b8a3e', go);
+  actionButton(ctx, { x: card.x + (w - bw) / 2, y: card.y + h + 12, w: bw, h: 48 }, intro ? 'Open the Porta-Desk' : 'See results', go);
 }
 
 /** Plays `fn` once, when `now` first reaches `at`; tries again on later frames while `fn` returns false. */
@@ -1557,7 +1610,7 @@ function drawEnvelopeScene(ctx: CanvasRenderingContext2D, card: Rect, paint: (g:
     // In the envelope's frame while inside, then to the screen's middle, square.
     const outY = ey - (eh / 2 + third / 2 + 6) * out;
     const outRot = 0.03 - 0.1 * out;
-    const cy = outY + (dh / 2 - outY) * square;
+    const cy = outY + (dh / 2 - outY) * square + (card.y + card.h / 2 - dh / 2) * easeInOut(phase(u, ENV.rise));
     const rot = outRot * (1 - square);
     const open = ([a, b]: readonly [number, number]) => -Math.cos(Math.PI * easeOut((u - a) / (b - a)));
     drawFoldedLetter(ctx, card, paint, open(ENV.top), open(ENV.bottom), ex, cy, rot);
@@ -1911,12 +1964,10 @@ function drawTrifold(ctx: CanvasRenderingContext2D, card: Rect) {
   ctx.restore();
 }
 
-/** The end-of-game card: built to be screenshotted and shared. */
+/** The end-of-game card on the beach, typed like a report: built to be screenshotted and shared. */
 function drawResults(ctx: CanvasRenderingContext2D) {
   const { dw, dh, portrait } = L;
   drawBeach(ctx, dw, dh, clock, portrait);
-  ctx.fillStyle = 'rgba(10,30,50,0.35)';
-  ctx.fillRect(0, 0, dw, dh);
 
   const s = runStats();
   const won = wonGame();
@@ -1924,64 +1975,61 @@ function drawResults(ctx: CanvasRenderingContext2D) {
   const stars = !won ? 0 : accuracy >= 95 && s.overtime <= 10 ? 3 : accuracy >= 85 ? 2 : 1;
 
   const w = Math.min(600, dw - 24);
-  const h = Math.min(dh - 24, 610);
-  const card = { x: (dw - w) / 2, y: (dh - h) / 2, w, h };
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.35)';
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = '#fffdf6';
-  rr(ctx, card, 20);
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = '#b8322d';
-  ctx.beginPath();
-  ctx.roundRect(card.x, card.y, card.w, 64, [20, 20, 0, 0]);
-  ctx.fill();
+  const signs = 60;
+  // Title and result take 206, each row of stats 36, the footer 50.
+  const h = Math.min(dh - 24 - signs, 206 + 36 * (portrait ? 8 : 4) + 50);
+  const card = { x: (dw - w) / 2, y: (dh - h - signs) / 2, w, h };
+  drawSheet(ctx, card, deskPx(), '#fbf4e4');
   const cx = card.x + w / 2;
-  text(ctx, `🏖️ Sandy Claus${day.cfg.plus ? '+' : ''} 🎅`, cx, card.y + 33, `900 ${portrait ? 24 : 28}px ${UI_FONT}`, '#fff', 'center');
+  const pad = portrait ? 18 : 28;
+  text(ctx, `Sandy Claus${day.cfg.plus ? '+' : ''}`, cx, card.y + 40, `900 ${portrait ? 28 : 32}px ${UI_FONT}`, '#b8322d', 'center');
+  ctx.fillStyle = '#b8322d';
+  ctx.fillRect(card.x + pad, card.y + 66, w - 2 * pad, 2);
+  ctx.fillStyle = '#2b8a3e';
+  ctx.fillRect(card.x + pad, card.y + 70, w - 2 * pad, 1);
 
   let y = card.y + 104;
-  const result = won ? '🎄 Christmas is saved!' : day.lostBy === 'stress' ? `😫 Santa quit on ${day.cfg.date}` : `💔 Christmas ruined on ${day.cfg.date}`;
+  const result = won ? 'Christmas is saved!' : day.lostBy === 'stress' ? `Santa quit on ${day.cfg.date}` : `Christmas ruined on ${day.cfg.date}`;
   text(ctx, result, cx, y, `bold ${portrait ? 22 : 26}px ${UI_FONT}`, won ? '#2b8a3e' : '#c0392b', 'center');
-  y += 40;
+  y += 36;
   text(ctx, santaTitle(s, won), cx, y, `600 ${portrait ? 18 : 20}px ${UI_FONT}`, '#7a4a00', 'center');
   y += 32;
-  text(ctx, '★'.repeat(stars) + '☆'.repeat(3 - stars), cx, y, `${portrait ? 28 : 32}px ${UI_FONT}`, '#f2a516', 'center');
-  y += 30;
+  text(ctx, '★'.repeat(stars) + '☆'.repeat(3 - stars), cx, y, `${portrait ? 28 : 32}px ${UI_FONT}`, '#e09a10', 'center');
+  y += 34;
 
-  const tiles: [string, string][] = [
-    [`${s.days} / ${DAYS.length}`, 'shifts done'],
-    [`${s.letters}`, 'letters answered'],
-    [`${s.mistakes}`, 'mistakes'],
-    [`${accuracy}%`, 'accuracy'],
-    [`${s.avgSeconds.toFixed(1)} s`, 'average per letter'],
-    [`${s.fastest.toFixed(1)} s`, 'fastest letter'],
-    [`${s.overtime} min`, 'overtime'],
-    [`${s.early}`, 'shifts done by 11 AM'],
+  const rows: [string, string][] = [
+    ['SHIFTS DONE', `${s.days} / ${DAYS.length}`],
+    ['LETTERS ANSWERED', `${s.letters}`],
+    ['MISTAKES', `${s.mistakes}`],
+    ['ACCURACY', `${accuracy}%`],
+    ['AVERAGE PER LETTER', `${s.avgSeconds.toFixed(1)} s`],
+    ['FASTEST LETTER', `${s.fastest.toFixed(1)} s`],
+    ['OVERTIME', `${s.overtime} min`],
+    ['DONE BY 11 AM', `${s.early}`],
   ];
-  const cols = 2;
-  const gap = 10;
-  const pad = 20;
-  const tw = (w - 2 * pad - gap) / cols;
-  const footer = 100;
-  const th = Math.min(62, (card.y + h - footer - y - gap * 3) / 4);
-  tiles.forEach(([value, label], i) => {
-    const tx = card.x + pad + (i % cols) * (tw + gap);
-    const ty = y + Math.floor(i / cols) * (th + gap);
-    ctx.fillStyle = '#f3ecdc';
-    rr(ctx, { x: tx, y: ty, w: tw, h: th }, 12);
-    ctx.fill();
-    text(ctx, value, tx + tw / 2, ty + th * 0.4, `bold ${portrait ? 20 : 24}px ${UI_FONT}`, INK, 'center');
-    text(ctx, label, tx + tw / 2, ty + th * 0.78, `${portrait ? 12 : 13}px ${UI_FONT}`, '#7a6a55', 'center');
+  const cols = portrait ? 1 : 2;
+  const gap = 24;
+  const colW = (w - 2 * pad - (cols - 1) * gap) / cols;
+  const footer = 34;
+  const perCol = Math.ceil(rows.length / cols);
+  const rowH = Math.min(36, (card.y + h - footer - y) / perCol);
+  const size = Math.min(portrait ? 14 : 15, rowH * 0.5);
+  rows.forEach(([label, value], i) => {
+    const rx = card.x + pad + Math.floor(i / perCol) * (colW + gap);
+    const ry = y + (i % perCol) * rowH + rowH / 2;
+    ctx.fillStyle = 'rgba(59,47,47,0.25)';
+    ctx.fillRect(rx, ry + size * 0.7, colW, 1);
+    text(ctx, label, rx, ry, `${size - 2}px ${TYPED}`, '#7a6a55');
+    text(ctx, value, rx + colW, ry, `bold ${size + 1}px ${TYPED}`, INK, 'right');
   });
 
-  text(ctx, `${DAYS[0].date} – ${DAYS[DAYS.length - 1].date} · Winter Game Jam 2026`, cx, card.y + h - footer + 18, `13px ${UI_FONT}`, '#9c927e', 'center');
-  const bw = Math.min(260, (w - 2 * pad - 12) / 2);
-  const by = card.y + h - 64;
+  text(ctx, `${DAYS[0].date} – ${DAYS[DAYS.length - 1].date} · Winter Game Jam 2026`, cx, card.y + h - 18, `13px ${UI_FONT}`, '#9c927e', 'center');
+  const bw = Math.min(260, (w - 12) / 2);
+  const by = card.y + h + 12;
   if (won) {
-    actionButton(ctx, { x: cx - bw - 6, y: by, w: bw, h: 48 }, 'Play again', '#2b8a3e', playAgain);
-    actionButton(ctx, { x: cx + 6, y: by, w: bw, h: 48 }, '⭐ New Game+', '#b8322d', () => startGame(true));
-  } else actionButton(ctx, { x: cx - bw / 2, y: by, w: bw, h: 48 }, 'Play again', '#2b8a3e', playAgain);
+    actionButton(ctx, { x: cx - bw - 6, y: by, w: bw, h: 48 }, 'Play again', playAgain);
+    actionButton(ctx, { x: cx + 6, y: by, w: bw, h: 48 }, 'New Game+', () => startGame(true));
+  } else actionButton(ctx, { x: cx - bw / 2, y: by, w: bw, h: 48 }, 'Play again', playAgain);
 }
 
 game.start();

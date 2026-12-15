@@ -23,7 +23,7 @@ export const TOYS: Toy[] = [
   { name: 'sled', icon: '🛷', addons: ['bell', 'ribbon'] },
   { name: 'unicorn', icon: '🦄', addons: ['ribbon', 'bell'] },
   { name: 'drone', icon: '🚁', minAge: 10, junior: 'robot', addons: ['power pack'] },
-  { name: 'horse', icon: '🐴', addons: ['ribbon', 'bell'] },
+  { name: 'hoverboard', icon: '🛹', minAge: 8, junior: 'sled', addons: ['bell', 'ribbon'] },
   { name: 'game console', icon: '🎮', minAge: 8, junior: 'robot', addons: ['power pack'] },
   { name: 'penguin', icon: '🐧', addons: ['ribbon'] },
 ];
@@ -145,8 +145,20 @@ export const CLAIMS: Claim[] = [
 ];
 
 export const NAMES = [
-  'Maya', 'Mia', 'Leo', 'Theo', 'Ava', 'Eva', 'Finn', 'Flynn', 'Lily', 'Lila', 'Zoe', 'Chloe',
-  'Eli', 'Ali', 'Noor', 'Nora', 'Sam', 'Pam', 'Omar', 'Amar', 'Rosa', 'Rosie', 'Kenji', 'Kenzo',
+  'Maya', 'Mia', 'Leo', 'Theo', 'Ava', 'Eva', 'Finn', 'Flynn', 'Lily', 'Lila', 'Zoe', 'Chloe', 'Eli', 'Ali', 'Noor',
+  'Nora', 'Sam', 'Pam', 'Omar', 'Amar', 'Rosa', 'Rosie', 'Kenji', 'Kenzo', 'Aiden', 'Aidan', 'Amara', 'Anya', 'Arlo',
+  'Asha', 'Ayla', 'Bea', 'Ben', 'Bo', 'Caleb', 'Cara', 'Cleo', 'Cora', 'Dara', 'Dev', 'Diego', 'Dina', 'Eden',
+  'Elsa', 'Ella', 'Emil', 'Emma', 'Esme', 'Ezra', 'Felix', 'Fern', 'Freya', 'Gus', 'Hana', 'Hannah', 'Hugo', 'Ida',
+  'Iris', 'Isla', 'Ivan', 'Ivy', 'Jada', 'Jade', 'Jai', 'Jamal', 'Jan', 'June', 'Juno', 'Kai', 'Kaia', 'Kara',
+  'Kofi', 'Lars', 'Lena', 'Levi', 'Liam', 'Luca', 'Lucy', 'Lulu', 'Luna', 'Mae', 'Malik', 'Mara', 'Marco', 'Mateo',
+  'Max', 'Mila', 'Milo', 'Mina', 'Nia', 'Nico', 'Nina', 'Noah', 'Nola', 'Olga', 'Olive', 'Ollie', 'Omari', 'Oscar',
+  'Otto', 'Pablo', 'Paz', 'Pia', 'Priya', 'Quinn', 'Rafa', 'Ravi', 'Reza', 'Rhea', 'Rio', 'Ronan', 'Ruby', 'Rumi',
+  'Ruth', 'Sana', 'Sara', 'Sasha', 'Seth', 'Sina', 'Sol', 'Tara', 'Tess', 'Teo', 'Tom', 'Uma', 'Una', 'Vera', 'Vik',
+  'Wren', 'Xan', 'Yara', 'Yuki', 'Yusuf', 'Zara', 'Zayn', 'Zeke', 'Ziva', 'Abe', 'Ada', 'Alma', 'Ari', 'Ayo', 'Bram',
+  'Cai', 'Dani', 'Dex', 'Edie', 'Eliza', 'Enzo', 'Femi', 'Gia', 'Gwen', 'Hiro', 'Idris', 'Ines', 'Jonah', 'Jude',
+  'Kian', 'Kit', 'Lev', 'Lola', 'Mabel', 'Mei', 'Moss', 'Nell', 'Neve', 'Obi', 'Odin', 'Orla', 'Pip', 'Reed', 'Remy',
+  'Rory', 'Sage', 'Sami', 'Suki', 'Taj', 'Tomas', 'Vida', 'Wes', 'Willa', 'Yan', 'Zac', 'Zuri', 'Amir', 'Bodhi',
+  'Dax',
 ];
 
 /** Real seconds from 10 to 11 AM; one second is one game minute. Shifts run past it if the pile is not done. */
@@ -249,11 +261,11 @@ const CALENDAR: { letters: number; memo: string[]; rules?: Partial<Rules>; toys?
     rules: { forgeries: true },
     memo: ['NEW: Forged letters. Some kids add a year or two to their age. If the age on the letter does not match the Elf Report, the kid is naughty.'],
   },
-  { letters: 12, toys: ['horse'], memo: ['The last new toy of the year is in stock.'] },
+  { letters: 12, toys: ['hoverboard'], memo: ['The last new toy of the year is in stock.'] },
   { letters: 13, memo: ['A busy day: a bigger pile, but nothing new to learn.'] },
   { letters: 14, memo: ['Four days to go. The piles only grow from here.'] },
   { letters: 14, memo: ['A busy day. Three days to go.'] },
-  { letters: 15, memo: ['The day before Christmas Eve. Every rule is in force.'] },
+  { letters: 15, memo: ['The day before Christmas Eve. Two shifts to go.'] },
   {
     letters: 18,
     rules: { repeats: true },
@@ -313,7 +325,7 @@ export const MRS_CLAUS = {
     'Then back to the beach, I promise. And do not work past 11. You get so grumpy.',
   ],
   won: [
-    'Every child got the right gift, and the sleigh is packed. The elves are very proud of you. So am I.',
+    'Every letter is answered, and the sleigh is packed. The elves are very proud of you. So am I.',
     'Now fold up the Porta-Desk and enjoy the sun. You earned it.',
     'P.S. Wear sunscreen.',
   ],

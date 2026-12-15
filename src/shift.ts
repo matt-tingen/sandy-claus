@@ -213,7 +213,7 @@ interface Plan {
   why: Why | null;
   lie?: boolean;
   forged?: boolean;
-  /** A nice kid who asks for an age-rated toy and is too young for it. */
+  /** For an age-rated toy: whether the kid is under its age. Unset means a coin toss, so about half are. */
   tooYoung?: boolean;
   /** A second letter from the kid of this (earlier) plan. */
   repeatOf?: Plan;
@@ -249,9 +249,12 @@ function planDay(cfg: DayConfig, prev: DayConfig | undefined): Plan[] {
 
   const fresh = cfg.plus ? [] : cfg.toys.filter((n) => !prev?.toys.includes(n));
   const nice: Case[] = [];
-  if (isNew('ageRatings')) {
-    const rated = cfg.toys.filter((n) => toyByName(n).minAge && fresh.includes(n));
-    nice.push(...twice({ why: null, tooYoung: true }).map((c) => ({ ...c, toy: pick(rated) })));
+  if (cfg.ageRatings) {
+    // Each age-rated toy comes with a kid on either side of its age; a new rule gets one more too-young kid.
+    for (const toy of fresh.filter((n) => toyByName(n).minAge)) {
+      nice.push({ why: null, toy, tooYoung: true }, { why: null, toy, tooYoung: false });
+      if (isNew('ageRatings')) nice.push({ why: null, toy, tooYoung: true });
+    }
   }
   if (isNew('addons')) {
     // The toy takes the add-on, and so does its junior toy, in case the kid is too young.
@@ -294,8 +297,9 @@ function randomAddon(cfg: DayConfig, toy: string): Addon | null {
 }
 
 function makeWish(cfg: DayConfig, plan: Plan, name: string, prevWish: Wish | undefined): Wish {
-  const minAge = toyByName(plan.toy).minAge ?? 4;
-  const [lo, hi] = plan.tooYoung ? [4, minAge - 1] : [4, 12];
+  const minAge = toyByName(plan.toy).minAge;
+  const tooYoung = plan.tooYoung ?? Math.random() < 0.5;
+  const [lo, hi] = !minAge || !cfg.ageRatings ? [4, 12] : tooYoung ? [4, minAge - 1] : [minAge, 12];
   let kid!: Pick<Wish, 'report' | 'signedAge' | 'claim' | 'nice' | 'why'>;
   for (let attempt = 0; attempt < 500; attempt++) {
     const age = lo + rand(hi - lo + 1);
@@ -411,7 +415,7 @@ function optionsAt(day: Day, w: Wish, s: number): Omit<Choice, 'key'>[] {
   const toy = toyByName(w.picks[0]);
   return [
     ...ADDONS.flatMap((a, slot) => (toy.addons.includes(a) ? [{ value: a, label: a, icon: ADDON_ICONS[a], slot }] : [])),
-    { value: 'none', label: 'none', icon: '✖️', slot: ADDONS.length },
+    { value: 'none', label: 'none', slot: ADDONS.length },
   ];
 }
 

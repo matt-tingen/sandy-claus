@@ -369,6 +369,39 @@ export function drawSheet(ctx: Ctx, r: Rect, px: number, tint = '#fcfaf2') {
   shadowed(ctx, 10, 5, () => ctx.drawImage(img, r.x, r.y, r.w, r.h));
 }
 
+/** A weathered plank sign, nailed at both ends, for buttons on the beach. */
+export function drawWoodSign(ctx: Ctx, r: Rect, px: number) {
+  const img = cached('sign', r.w, r.h, px, (g) => {
+    const { w, h } = r;
+    const light = [196, 158, 112], dark = [132, 92, 58];
+    g.save();
+    rr(g, { x: 0, y: 0, w, h }, 5);
+    g.clip();
+    paint(g, { x: 0, y: 0, w, h }, px, (u, v) => {
+      const t = 0.5 + 0.5 * Math.sin(v * 0.8 + fbm(u * 0.012, v * 0.12, 41, 3) * 9);
+      return mix(dark, light, 0.3 + 0.6 * t * (0.6 + 0.4 * fbm(u * 0.05, v * 0.6, 7, 2)));
+    });
+    const bevel = g.createLinearGradient(0, 0, 0, h);
+    bevel.addColorStop(0, 'rgba(255,240,220,0.4)');
+    bevel.addColorStop(0.15, 'rgba(255,240,220,0)');
+    bevel.addColorStop(0.85, 'rgba(0,0,0,0)');
+    bevel.addColorStop(1, 'rgba(40,20,5,0.45)');
+    g.fillStyle = bevel;
+    g.fillRect(0, 0, w, h);
+    g.restore();
+    for (const x of [9, w - 9]) {
+      const head = g.createRadialGradient(x - 1, h / 2 - 1, 0.3, x, h / 2, 3);
+      head.addColorStop(0, '#d8d4cc');
+      head.addColorStop(1, '#4a4440');
+      g.fillStyle = head;
+      g.beginPath();
+      g.arc(x, h / 2, 2.6, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  shadowed(ctx, 8, 4, () => ctx.drawImage(img, r.x, r.y, r.w, r.h));
+}
+
 const brass = (g: Ctx, x0: number, y0: number, x1: number, y1: number) => {
   const b = g.createLinearGradient(x0, y0, x1, y1);
   b.addColorStop(0, '#fff1b8');
