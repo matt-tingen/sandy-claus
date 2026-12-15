@@ -7,7 +7,7 @@ A game for the winter + beach game jam. Santa relaxes on the beach, but wishlist
 - There are 24 shifts, Dec 1 to Dec 24. Santa is on vacation, so he only checks in for one hour, 10 to 11 AM (60 seconds). There is no hard time limit: a shift ends when its pile of letters is done.
 - Dec 1 is the tutorial. Its clock slows down as it nears 11 AM and never gets there, so the player cannot be late.
 - A new game starts with a handwritten letter from **Mrs. Claus** on the beach: the elves need Santa, one hour a day. When the game ends, she writes again: a thank-you for a win, or a kind note for a loss (Spirit ran out, or Santa quit).
-  - Her letters are on her own letterhead (her name between holly sprigs, the Claus Cottage address, a red and green rule). Each one comes in an airmail envelope that slides in address up, with a stamp and a North Pole postmark. Tap or click and it turns over, the sealed flap opens, and the letter slides out folded in thirds, a little askew, while the envelope drops away. The letter squares up, then its top and bottom panels snap open. Each step has its own sound. The button shows when the letter is open.
+  - Her letters are on her own letterhead (her name between holly sprigs, the Claus Cottage address, a red and green rule). Each one comes in an airmail envelope that slides in address up, with a stamp and a North Pole postmark. Tap or click and it turns over, the sealed flap opens, and the letter slides out folded in thirds, a little askew, while the envelope drops away. The letter squares up, then its top and bottom panels snap open. Each step has its own sound. The open letter then slides up, and the button shows below it.
 - Everything during a shift happens on Santa's **Porta-Desk**, seen from above: varnished planks in staggered boards (growth rings, cathedral grain, pores and the odd knot) in a wooden rim with brass corners and a brass nameplate, under the soft, swaying shadow of a palm. Every control is a real thing on the desk:
   - a tear-off calendar for the date, and a sand timer for the shift: the sand runs out at 11 AM; past 11 Santa shakes the empty timer in bursts;
   - the Spirit and Stress meters are glass thermometers on enamel plates;
@@ -30,7 +30,7 @@ A game for the winter + beach game jam. Santa relaxes on the beach, but wishlist
   - Picking a toy means the kid is nice.
   - **🪨 coal** sits in the toy grid as one more option. Pick it for a naughty kid. It is sent at once.
   - Kids are naughty by count, by a lie (from Dec 7), by animal ✗ that count double (from Dec 16), by a forged age (from Dec 18), or by a second letter (Dec 24). On average a third of the kids are naughty; each letter that is not set by the new rule is naughty by chance, so a pile can have more or fewer.
-- Each day builds a deck of its letters, then shuffles it, so no letter is more likely at any place in the pile. The rule that is new today is tested by at least two letters, and each new toy is asked for at least once. The other letters are random, so older rules come up often but not always. No two kids in a pile share a name, except for a second letter.
+- Each day builds a deck of its letters, then shuffles it, so no letter is more likely at any place in the pile. The rule that is new today is tested by at least two letters, and each new toy is asked for at least once. Each new age-rated toy is asked for by at least one kid under its age and one at or over it. Other kids who ask for an age-rated toy are under its age about half the time. The other letters are random, so older rules come up often but not always. No two kids in a pile share a name, except for a second letter.
 - Two letters in a row never use the same wording (opening or closing).
 - Buttons keep fixed places as the catalog grows, for muscle memory: the toy grid is always 5 × 2 with coal in the last place, and the add-on row always has ribbon, bell, power pack, none in that order. Places for options that are not there yet (or do not fit the toy) stay empty.
 - Picks are final. There is no undo.
@@ -39,7 +39,7 @@ A game for the winter + beach game jam. Santa relaxes on the beach, but wishlist
 - Progress is saved in the browser (`localStorage`). After a reload, the title offers **Continue** or **New game**. A shift in progress comes back paused, at the same letter and time.
 - Sound and music are made in the browser with Web Audio. The music is "Jingle Bells" (public domain) as a calypso on steel drums; it speeds up while Santa works past 11 AM. Sound effects play for stamps, gifts, coal, mistakes, the 11 AM chime, Santa's grumbles, and the end of each shift. **Sound** and **Music** switches are on the title screen and the pause card; the choice is saved. Browsers start audio only after the first click, tap or key.
 - On the win screen (the results after Dec 24 is done), the music stops. Gentle waves loop instead, and Santa sighs a relieved "Ahhh". These two, Santa's grumbles, the three stamp hits (from two stamp recordings, never the same hit twice in a row, each a little different in pitch, loudness, grit, start and length), and the envelope and paper sounds of Mrs. Claus's letters are CC0 recordings from Freesound (`src/sounds/SOURCES.txt`); they follow the **Sound** switch.
-- 📖 Rules on the pause card shows the rules in force and the toy catalog: age rating and add-ons for each toy.
+- **Rules** on the pause card shows the rules in force and the toy catalog: age rating and add-ons for each toy.
 
 Rules are cumulative: once in force, a rule stays for the rest of the game. A new rule gets a short pile, and a busy day with a bigger pile and nothing new comes after a few days of new things.
 
@@ -61,7 +61,7 @@ Rules are cumulative: once in force, a rule stays for the rest of the game. A ne
 | Dec 16 | ✗ entries that involve an animal count double. |
 | Dec 17 | Busy day. |
 | Dec 18 | Forged letters (the age on the letter is higher than on the report) mean naughty. Kids never change their name. |
-| Dec 19 | New toy: horse. |
+| Dec 19 | New toy: hoverboard (8+, younger kids get a sled). |
 | Dec 20–23 | Busy days; the piles grow to 15 letters. |
 | Dec 24 | Second letters: a nice kid writes again later in the pile, for a different toy. The second letter gets coal. 18 letters. |
 
@@ -81,11 +81,11 @@ Prompts follow the input method: touch, or mouse and keyboard. With touch, every
 
 | Step | Keys |
 |---|---|
-| Toy | **B**ear, **T**rain, **R**obot, **S**led, **U**nicorn, **D**rone, **H**orse, **G**ame console, **P**enguin, **C**oal |
+| Toy | **B**ear, **T**rain, **R**obot, **S**led, **U**nicorn, **D**rone, **H**overboard, **G**ame console, **P**enguin, **C**oal |
 | Color | **R**ed, **G**reen, **B**lue |
 | Add-on | **R**ibbon, **B**ell, **P**ower pack, **N**one |
-| Rulebook | **?** pauses and opens it. On the pause card, **?** or the 📖 Rules button opens it; **?** or Esc closes it. |
-| Pause | **Space** or **Esc**, or the ⏸ Pause button. Space or Esc also resumes. The pause screen hides the letter and report. The game also pauses when the tab is hidden. **Restart game** on the pause card asks for confirmation. |
+| Rulebook | **?** pauses and opens it. On the pause card, **?** or the **Rules** button opens it; **?** or Esc closes it. |
+| Pause | **Space** or **Esc**, or the **Pause** button. Space or Esc also resumes. The pause screen hides the letter and report. The game also pauses when the tab is hidden. **Restart game** on the pause card asks for confirmation. |
 
 Menus (title, Mrs. Claus's letters, memo, summary, review, results, pause card buttons) have no keyboard shortcuts: use the mouse or touch.
 
@@ -110,4 +110,4 @@ Code:
 - `src/desk.ts`: the Porta-Desk and the things on it (wood, rim, clipboard, in-tray, sand timer, calendar, thermometers, label tape, stamps, cards, notes), cached where they do not change.
 - `src/main.ts`: layout, the desk UI and input.
 
-The art uses canvas shapes and system emoji. The title screen shows Santa on the beach with the Porta-Desk on his lap. During a shift, the view is the Porta-Desk only, filling the window. Mrs. Claus's letters, the pause card and the results card sit outside the game world and keep their plain look. The layout follows the screen shape: on a tall screen, the documents and stamps get the extra height.
+The art uses canvas shapes. System emoji are used only for toys and add-ons. The title screen shows Santa on the beach with the Porta-Desk on his lap. During a shift, the view is the Porta-Desk only, filling the window. On the beach, buttons are wooden signs; on the desk, they are pinned index cards. When paused, the letter and report are put away and a sheet with the pause options lies on the desk. The results card is a typed sheet on the beach. The layout follows the screen shape: on a tall screen, the documents and stamps get the extra height.
