@@ -65,7 +65,7 @@ export const BAD_ENTRIES: Entry[] = [
   { text: "Ate all of Santa's cookies", good: false },
   { text: 'Chased the ducks at the park', good: false, animal: true },
   { text: 'Drew on the living room wall', good: false },
-  { text: 'Fed broccoli to the dog under the table', good: false, animal: true },
+  { text: 'Fed the dog a cookie under the table', good: false, animal: true },
   { text: 'Cut a hole in the curtains', good: false },
   { text: 'Peeked at presents in the closet', good: false },
   { text: 'Put glitter in Dad’s shampoo', good: false },
