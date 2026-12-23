@@ -292,24 +292,45 @@ function drawPalm(ctx: CanvasRenderingContext2D) {
 
 function drawUmbrella(ctx: CanvasRenderingContext2D) {
   ellipse(ctx, 560, 470, 230, 34, 0, 'rgba(150,110,50,0.22)');
-  line(ctx, [610, 500, 575, 130], 9, '#c9b28a');
+  const base = { x: 610, y: 500 };
+  const apex = { x: 582, y: 100 };
+  line(ctx, [base.x, base.y, apex.x, apex.y], 9, '#c9b28a');
   ctx.save();
-  ctx.translate(575, 130);
-  ctx.rotate(-0.12);
-  const r = 210;
+  ctx.translate(apex.x, apex.y);
+  ctx.rotate(Math.atan2(apex.x - base.x, base.y - apex.y));
+  // Rib tips sit on an ellipse seen slightly from below, so the front of the rim hangs lowest.
+  const r = 215;
+  const drop = 62;
+  const depth = 16;
   const n = 8;
+  const tips = Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i * Math.PI) / n;
+    return { x: -Math.cos(a) * r, y: drop + Math.sin(a) * depth };
+  });
+  // Ribs bow outward from the apex, giving the canopy its dome.
+  const rib = (p: { x: number; y: number }) => ctx.quadraticCurveTo(p.x * 0.78, p.y * 0.05 - 10, p.x, p.y);
   for (let i = 0; i < n; i++) {
-    const a0 = Math.PI + (i * Math.PI) / n;
-    const a1 = Math.PI + ((i + 1) * Math.PI) / n;
-    ctx.fillStyle = i % 2 ? '#fff' : '#e03131';
+    const a = tips[i];
+    const b = tips[i + 1];
+    const shade = (a.x + b.x) / 2 < -r * 0.45;
+    ctx.fillStyle = i % 2 ? (shade ? '#e3e6ea' : '#fff') : shade ? '#c92a2a' : '#e03131';
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(Math.cos(a0) * r, Math.sin(a0) * r * 0.42);
-    ctx.quadraticCurveTo(Math.cos((a0 + a1) / 2) * r * 0.97, Math.sin((a0 + a1) / 2) * r * 0.42 + 16, Math.cos(a1) * r, Math.sin(a1) * r * 0.42);
-    ctx.closePath();
+    ctx.moveTo(0, 0);
+    rib(a);
+    ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - 12, b.x, b.y);
+    ctx.quadraticCurveTo(b.x * 0.78, b.y * 0.05 - 10, 0, 0);
     ctx.fill();
   }
-  circle(ctx, 0, -8, 8, '#e03131');
+  ctx.strokeStyle = 'rgba(120,20,20,0.35)';
+  ctx.lineWidth = 1.5;
+  for (const p of tips) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    rib(p);
+    ctx.stroke();
+  }
+  for (const p of tips) circle(ctx, p.x, p.y, 3, '#8a6d45');
+  circle(ctx, 0, -4, 7, '#c9b28a');
   ctx.restore();
 }
 
